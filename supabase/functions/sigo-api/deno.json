@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "jspdf": "npm:jspdf@4.2.1",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.107.0",
+    "@std/encoding/base64": "jsr:@std/encoding@1/base64"
+  }
+}

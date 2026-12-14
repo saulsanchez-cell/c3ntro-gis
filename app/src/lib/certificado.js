@@ -12,7 +12,9 @@ const COLORS = {
   border: [220, 220, 220],
 }
 
-export function generarCertificado({ uo, resultado, respuestas }) {
+// crear*: arman el PDF y lo devuelven ({ doc, nombre }) sin descargarlo; los usa
+// la API de correos. generar*: lo mismo y lo descargan en el navegador.
+export function crearCertificado({ uo, resultado, respuestas }) {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' })
   const pageWidth = doc.internal.pageSize.getWidth()
   const margin = 50
@@ -199,7 +201,7 @@ export function generarCertificado({ uo, resultado, respuestas }) {
 
   doc.setFontSize(6.5)
   setColor(COLORS.gray)
-  const fechaGen = new Date().toLocaleDateString('es-MX', { day:'2-digit', month:'short', year:'numeric' })
+  const fechaGen = new Date().toLocaleDateString('es-MX', { timeZone:'America/Mexico_City', day:'2-digit', month:'short', year:'numeric' })
   doc.text(`Generado el ${fechaGen} · Version checklist v1.0`, margin, y)
 
   const resultColor = resultado.resultado === 'Aprobado' ? COLORS.green : COLORS.red
@@ -211,9 +213,13 @@ export function generarCertificado({ uo, resultado, respuestas }) {
   doc.setFontSize(7.5)
   doc.text(badgeText, pageWidth - margin - 40, y - 1, { align: 'center' })
 
-  doc.save(`Certificado_${uo.referencia_operativa}_Rev${resultado.no_revision_al_momento}.pdf`)
+  return { doc, nombre: `Certificado_${uo.referencia_operativa}_Rev${resultado.no_revision_al_momento}.pdf` }
 }
-export function generarCertificadoConectividad({ uo, resultado }) {
+export function generarCertificado(datos) {
+  const { doc, nombre } = crearCertificado(datos)
+  doc.save(nombre)
+}
+export function crearCertificadoConectividad({ uo, resultado }) {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' })
   const pageWidth = doc.internal.pageSize.getWidth()
   const margin = 50
@@ -326,10 +332,14 @@ export function generarCertificadoConectividad({ uo, resultado }) {
 
   doc.setFontSize(7)
   setColor(COLORS.gray)
-  const fechaGen = new Date().toLocaleDateString('es-MX', { day:'2-digit', month:'short', year:'numeric' })
+  const fechaGen = new Date().toLocaleDateString('es-MX', { timeZone:'America/Mexico_City', day:'2-digit', month:'short', year:'numeric' })
   doc.text(`Generado el ${fechaGen} · Version checklist v1.0`, margin, y)
 
-  doc.save(`Aviso_Conectividad_${uo.referencia_operativa}.pdf`)
+  return { doc, nombre: `Aviso_Conectividad_${uo.referencia_operativa}.pdf` }
+}
+export function generarCertificadoConectividad(datos) {
+  const { doc, nombre } = crearCertificadoConectividad(datos)
+  doc.save(nombre)
 }
 export function generarPDFAsignacion({ uo }) {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' })
@@ -741,8 +751,8 @@ export function generarPDFEvaluacion({ persona, ev, desde, hasta }) {
 }
 
 // Plan semanal (carta horizontal). Recibe los datos ya calculados por
-// PlanSemanal.jsx (mismas cifras que la pantalla); aquí solo se dibuja.
-export function generarPDFPlanSemanal({ semana, lunes, dias, kpis, plan, atrasos, carga, dondeAsignar }) {
+// datosPDFPlanSemanal (lib/modeloSemana.js), las mismas cifras que la pantalla; aquí solo se dibuja.
+export function crearPDFPlanSemanal({ semana, lunes, dias, kpis, plan, atrasos, carga, dondeAsignar }) {
   const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'landscape' })
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
@@ -1142,5 +1152,9 @@ export function generarPDFPlanSemanal({ semana, lunes, dias, kpis, plan, atrasos
     texto(`Plan semanal · ${semana} · Generado el ${fechaGen} · Pagina ${i} de ${total}`, pageWidth / 2, pageHeight - 18, { align: 'center' })
   }
 
-  doc.save(`Plan_semanal_${lunes}.pdf`)
+  return { doc, nombre: `Plan_semanal_${lunes}.pdf` }
+}
+export function generarPDFPlanSemanal(datos) {
+  const { doc, nombre } = crearPDFPlanSemanal(datos)
+  doc.save(nombre)
 }
