@@ -91,7 +91,7 @@ export default function FichaUO() {
     digitalizador_id: '', analista_qa_id: '', prioridad: 'P3',
     link_archivos: '', observaciones: '', metodo_constructivo: '',
     latitud: '', longitud: '', fecha_entrega_programada: '', fecha_no_antes_de: '',
-    entidad_federativa: ''
+    entidad_federativa: '', proyecto_vetro: ''
   })
 
   useEffect(() => { fetchAll() }, [id])
@@ -186,6 +186,7 @@ export default function FichaUO() {
         fecha_entrega_programada: uoData.fecha_entrega_programada || '',
         fecha_no_antes_de: uoData.fecha_no_antes_de || '',
         entidad_federativa: uoData.entidad_federativa || '',
+        proyecto_vetro: uoData.proyecto_vetro || '',
       })
     }
     setLoading(false)
@@ -216,6 +217,8 @@ export default function FichaUO() {
       fecha_entrega_programada: asignacion.fecha_entrega_programada || null,
       // Opcional: hay ordenes de trabajo sin entidad clara. Reporte KM agrupa por esta columna.
       entidad_federativa: asignacion.entidad_federativa || null,
+      // Solo el coordinador ve este formulario; el certificado PDF imprime el valor guardado.
+      proyecto_vetro: asignacion.proyecto_vetro.trim() || null,
     }
     const asignaAhora = asignacion.digitalizador_id && !uo.fecha_asignacion
     if (asignaAhora) {
@@ -797,6 +800,10 @@ export default function FichaUO() {
                     {uo.entidad_federativa && !ENTIDADES.includes(uo.entidad_federativa) && <option value={uo.entidad_federativa}>{uo.entidad_federativa}</option>}
                     {ENTIDADES.map(e => <option key={e} value={e}>{e}</option>)}
                   </select>
+                </div>
+                <div>
+                  <div style={{ fontFamily:'var(--mono)', fontSize:'8px', color:'var(--muted2)', marginBottom:'4px' }}>PROYECTO VETRO</div>
+                  <input value={asignacion.proyecto_vetro} onChange={e => setAsignacion(a => ({ ...a, proyecto_vetro: e.target.value }))} placeholder="Referencia en Vetro" />
                 </div>
                 <div>
                   <div style={{ fontFamily:'var(--mono)', fontSize:'8px', color:'var(--muted2)', marginBottom:'4px' }}>PRIORIDAD</div>
