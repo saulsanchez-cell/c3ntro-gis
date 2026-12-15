@@ -88,6 +88,11 @@ el día anterior.
 - Para apagar los correos: ejecuta `borrarDisparadores`.
 - Para cambiar la clave: ejecuta `generarClave` y actualiza `SIGO_API_KEY`.
 
+## Aviso a Conectividad
+
+El mismo script manda el aviso a Conectividad cuando alguien lo pide desde la
+ficha de una UO. Ver `docs/aviso-conectividad.md`.
+
 ## Seguridad
 
 - El repo es público: la clave vive solo en las propiedades de tu script y en

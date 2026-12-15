@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext'
 import { hoyMexico } from '../lib/fechas'
 import { ENTIDADES } from '../lib/entidades'
 import { generarCertificado, generarCertificadoConectividad, generarPDFAsignacion, generarBitacoraUO } from '../lib/certificado'
+import { fechaHoraMexico } from '../lib/correoConectividad'
+import EnviarConectividad from '../components/EnviarConectividad'
 
 const FASES = ['Preparacion','Carga parcial','Carga completa']
 const PRIORIDADES = ['P1','P2','P3']
@@ -83,6 +85,10 @@ export default function FichaUO() {
   const [savingDistancia, setSavingDistancia] = useState(false)
   const [distanciaError, setDistanciaError] = useState('')
   const [actividades, setActividades] = useState([])
+  // Aviso a Conectividad: envíos de esta UO, si quien entra puede enviar y el modal
+  const [enviosConectividad, setEnviosConectividad] = useState([])
+  const [puedeEnviarConectividad, setPuedeEnviarConectividad] = useState(false)
+  const [showEnvioConectividad, setShowEnvioConectividad] = useState(false)
   const [actividadError, setActividadError] = useState('')
   const [savingActividad, setSavingActividad] = useState(false)
   // modo: 'tarde' (marcar con hora anterior) | 'ajustar' (editar hora) | 'desmarcar'
@@ -112,8 +118,43 @@ export default function FichaUO() {
     }
   }
 
+  // Falla en silencio, como las actividades: sin las tablas del aviso (base sin
+  // la migración) no se ve el botón ni el estado del envío.
+  async function fetchEnviosConectividad() {
+    try {
+      const [{ data, error }, { data: puede, error: errPuede }] = await Promise.all([
+        supabase
+          .from('envios_conectividad')
+          .select('id, estado, no_revision, solicitado_por, solicitado_en, enviado_en, enviado_a, error, solicitante:profiles!solicitado_por(nombre)')
+          .eq('uo_id', id)
+          .order('solicitado_en', { ascending: false })
+          .limit(10),
+        supabase.rpc('puede_enviar_conectividad'),
+      ])
+      setEnviosConectividad(error ? [] : (data || []))
+      setPuedeEnviarConectividad(!errPuede && puede === true)
+    } catch {
+      setEnviosConectividad([])
+      setPuedeEnviarConectividad(false)
+    }
+  }
+
+  async function cancelarEnvioConectividad(envio) {
+    if (!window.confirm('¿Cancelar el envío pendiente a Conectividad?')) return
+    const { data, error } = await supabase
+      .from('envios_conectividad')
+      .update({ estado: 'cancelado', cancelado_por: profile.id })
+      .eq('id', envio.id)
+      .eq('estado', 'pendiente')
+      .select('id')
+    if (error) { alert('No se pudo cancelar: ' + error.message); return }
+    if (!data || data.length === 0) alert('Ya no estaba pendiente: puede que ya se haya enviado.')
+    fetchEnviosConectividad()
+  }
+
   async function fetchAll() {
     fetchActividades()
+    fetchEnviosConectividad()
     const [{ data: uoData }, { data: logsData }, { data: histData }, { data: equipoData }] = await Promise.all([
       supabase.from('unidades_operativas').select('*, digitalizador:profiles!digitalizador_id(id,nombre,iniciales), analista_qa:profiles!analista_qa_id(id,nombre,iniciales)').eq('id', id).single(),
       supabase.from('logs_actividad').select('*, usuario:profiles(nombre,iniciales)').eq('uo_id', id).order('created_at', { ascending: false }),
@@ -429,6 +470,10 @@ export default function FichaUO() {
   const puedeCambiarEstado = esCoordinador || esQA || profile?.id === uo.digitalizador_id
   const puedeEditarDistancia = profile?.id === USUARIO_AUTORIZADO_DISTANCIA
   const pctAvance = logs[0]?.porcentaje_avance ?? 0
+  const avisoAprobado = (uo.estado === 'Validada' || uo.estado === 'Cerrada') && ultimoChecklist?.resultado?.resultado === 'Aprobado'
+  const ultimoEnvio = enviosConectividad[0] || null
+  const ultimoEnviado = enviosConectividad.find(e => e.estado === 'enviado') || null
+  const envioPendiente = ultimoEnvio?.estado === 'pendiente' ? ultimoEnvio : null
   const ultimoPct = logs[0]?.porcentaje_avance ?? 0
   const noAvanza = logForm.porcentaje_avance <= ultimoPct && logs.length > 0
 
@@ -477,6 +522,13 @@ export default function FichaUO() {
                 AVISO CONECTIVIDAD
               </button>
             )}
+            {avisoAprobado && puedeEnviarConectividad && (
+              <button onClick={() => setShowEnvioConectividad(true)} disabled={!!envioPendiente}
+                title={envioPendiente ? 'Ya hay un envío pendiente de esta UO' : 'Manda el aviso por correo a Conectividad'}
+                style={{ padding:'6px 12px', borderRadius:'5px', border:'none', background:'var(--blue)', color:'#fff', fontSize:'9px', fontFamily:'var(--mono)', fontWeight:500, cursor: envioPendiente ? 'default' : 'pointer', opacity: envioPendiente ? 0.5 : 1 }}>
+                ENVIAR A CONECTIVIDAD
+              </button>
+            )}
             {uo.fecha_asignacion && (
               <button onClick={() => generarPDFAsignacion({ uo })}
                 style={{ padding:'6px 12px', borderRadius:'5px', border:'0.5px solid rgba(249,115,22,0.3)', background:'rgba(249,115,22,0.08)', color:'var(--orange)', fontSize:'9px', fontFamily:'var(--mono)', fontWeight:500, cursor:'pointer' }}>
@@ -515,6 +567,24 @@ export default function FichaUO() {
             )}
           </div>
         </div>
+
+        {ultimoEnvio && (
+          <div style={{ display:'flex', alignItems:'center', gap:'8px', flexWrap:'wrap', marginBottom:'12px', fontFamily:'var(--mono)', fontSize:'9px',
+            color: ultimoEnvio.estado === 'error' ? 'var(--red)' : ultimoEnvio.estado === 'enviado' ? 'var(--blue)' : 'var(--muted2)' }}>
+            {ultimoEnvio.estado === 'pendiente' && <span>Envío a Conectividad pendiente · pedido el {fechaHoraMexico(ultimoEnvio.solicitado_en)} por {ultimoEnvio.solicitante?.nombre ?? '---'} · sale en los próximos 10 minutos</span>}
+            {ultimoEnvio.estado === 'enviado' && <span>Enviado a Conectividad el {fechaHoraMexico(ultimoEnvio.enviado_en)} por {ultimoEnvio.solicitante?.nombre ?? '---'}{ultimoEnvio.no_revision ? ` (Rev ${ultimoEnvio.no_revision})` : ''}</span>}
+            {ultimoEnvio.estado === 'prueba' && <span>Prueba enviada solo al coordinador el {fechaHoraMexico(ultimoEnvio.enviado_en)}; no llegó a Conectividad</span>}
+            {ultimoEnvio.estado === 'error' && <span>No se pudo enviar a Conectividad ({ultimoEnvio.error ?? 'sin detalle'}). Se puede volver a enviar.</span>}
+            {ultimoEnvio.estado === 'cancelado' && <span>Envío a Conectividad cancelado (pedido el {fechaHoraMexico(ultimoEnvio.solicitado_en)})</span>}
+            {ultimoEnvio.estado !== 'enviado' && ultimoEnviado && <span style={{ color:'var(--muted2)' }}>· Último enviado: {fechaHoraMexico(ultimoEnviado.enviado_en)}</span>}
+            {envioPendiente && (esCoordinador || envioPendiente.solicitado_por === profile?.id) && (
+              <button onClick={() => cancelarEnvioConectividad(envioPendiente)}
+                style={{ padding:'2px 8px', borderRadius:'4px', border:'0.5px solid var(--border2)', background:'none', color:'var(--muted2)', fontSize:'8px', fontFamily:'var(--mono)', cursor:'pointer' }}>
+                CANCELAR ENVÍO
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="ficha-stats-grid" style={{ border:'0.5px solid var(--border2)', borderRadius:'7px', overflow:'hidden' }}>
           <div style={{ padding:'9px 12px', borderRight:'0.5px solid var(--border2)' }}>
@@ -894,6 +964,17 @@ export default function FichaUO() {
           </div>
         </div>
       </div>
+
+      {showEnvioConectividad && (
+        <EnviarConectividad
+          uo={uo}
+          resultado={ultimoChecklist?.resultado}
+          envios={enviosConectividad}
+          esCoordinador={esCoordinador}
+          onCerrar={() => setShowEnvioConectividad(false)}
+          onPedido={() => { setShowEnvioConectividad(false); fetchEnviosConectividad() }}
+        />
+      )}
 
       {showCierreModal && (
         <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.7)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000 }}>
